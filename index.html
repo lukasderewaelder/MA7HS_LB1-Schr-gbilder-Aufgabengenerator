@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Schrägbilder Generator - Quader & Würfel</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans', sans-serif;
+            background-color: #f3f4f6;
+        }
+
+        /* A4 Papier Simulation für den Bildschirm */
+        .page {
+            background: white;
+            width: 210mm;
+            height: 297mm; /* Fixe Höhe für exaktes A4 */
+            margin: 20px auto;
+            padding: 15mm; /* Etwas weniger Padding für mehr Platz */
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            box-sizing: border-box; 
+        }
+
+        .draw-area {
+            border: 2px dashed #e5e7eb;
+            flex-grow: 1; /* Nimmt den restlichen Platz ein */
+            width: 100%;
+            margin-top: 10px;
+            position: relative;
+        }
+
+        /* Druck-Einstellungen */
+        @media print {
+            @page {
+                size: A4;
+                margin: 0;
+            }
+            body {
+                background: white;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .page {
+                box-shadow: none;
+                margin: 0;
+                width: 100%;
+                height: 297mm;
+                page-break-after: always;
+                border: none;
+                padding: 15mm;
+            }
+            /* Verhindert leere Seite am Ende */
+            .page:last-child {
+                page-break-after: auto;
+            }
+            
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        canvas {
+            display: block;
+            margin: 0 auto;
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <!-- Steuerpanel (Nicht druckbar) -->
+    <div class="no-print bg-blue-800 text-white p-4 sticky top-0 z-50 shadow-lg">
+        <div class="max-w-5xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+            <div>
+                <h1 class="text-xl font-bold">📐 Schrägbilder Generator</h1>
+                <p class="text-sm opacity-80">Erstellt individuelle Aufgabenblätter (1 Aufgabe pro Seite)</p>
+            </div>
+            
+            <div class="flex flex-wrap gap-2 items-center">
+                <label class="flex items-center space-x-2 bg-blue-700 px-3 py-2 rounded cursor-pointer">
+                    <span>Schwierigkeit:</span>
+                    <select id="difficulty" class="text-black rounded px-2 py-1">
+                        <option value="easy">Leicht (nur cm)</option>
+                        <option value="hard">Schwer (mm, cm, dm)</option>
+                    </select>
+                </label>
+                
+                <button onclick="generateTasks()" class="bg-green-500 hover:bg-green-600 px-4 py-2 rounded font-bold transition">
+                    🔄 Neue Aufgaben
+                </button>
+            </div>
+
+            <div class="flex gap-2">
+                <button onclick="printSheet('tasks')" class="bg-white text-blue-800 hover:bg-gray-100 px-4 py-2 rounded font-bold transition flex items-center gap-2">
+                    🖨️ Aufgaben drucken
+                </button>
+                <button onclick="printSheet('solutions')" class="bg-blue-900 hover:bg-blue-950 px-4 py-2 rounded font-bold transition flex items-center gap-2 border border-blue-500">
+                    🔍 Lösungen drucken
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hauptinhalt -->
+    <div id="content-wrapper" class="pb-20">
+        
+        <!-- Anleitung (Nur Digital sichtbar) -->
+        <div class="max-w-[210mm] mx-auto mt-6 mb-6 no-print">
+            <section class="bg-yellow-50 p-6 rounded-lg border border-yellow-200 shadow-sm">
+                <h3 class="font-bold text-lg mb-3 flex items-center gap-2 text-yellow-800">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    Digitale Anleitung zum Zeichnen (Erscheint nicht im Druck)
+                </h3>
+                <ul class="list-disc list-inside space-y-2 text-gray-700 ml-2">
+                    <li>Zeichne die <strong>Vorderfläche</strong> in wahrer Größe.</li>
+                    <li>Zeichne die nach hinten verlaufenden Kanten (Tiefe) im <strong>Winkel von 45°</strong>.</li>
+                    <li>Verkürze die nach hinten laufenden Kanten auf die <strong>Hälfte</strong> der Länge.</li>
+                    <li>Sichtbare Kanten sind durchgezogen, <strong>nicht sichtbare Kanten</strong> werden <span class="border-b-2 border-dashed border-gray-600">gestrichelt</span> gezeichnet.</li>
+                    <li>Beschrifte die Eckpunkte und Kantenlängen.</li>
+                </ul>
+            </section>
+        </div>
+
+        <!-- Container für Aufgaben-Seiten -->
+        <div id="tasks-pages-container">
+            <!-- Wird per JS befüllt -->
+        </div>
+
+        <!-- SEITE: LÖSUNGEN -->
+        <div id="solution-pages-container" class="hidden">
+             <!-- Wird per JS befüllt -->
+        </div>
+
+    </div>
+
+    <script>
+        // Globale Speicherung der aktuellen Aufgaben
+        let currentTasks = [];
+
+        function init() {
+            generateTasks();
+        }
+
+        // Hilfsfunktion: Zufallszahl zwischen min und max (inklusive)
+        function randomInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1) + min);
+        }
+
+        // Generiert die Aufgaben
+        function generateTasks() {
+            const difficulty = document.getElementById('difficulty').value;
+            const taskContainer = document.getElementById('tasks-pages-container');
+            const solutionContainer = document.getElementById('solution-pages-container');
+            
+            taskContainer.innerHTML = '';
+            solutionContainer.innerHTML = '';
+            currentTasks = [];
+
+            // Container für Lösungen vorbereiten
+            const solutionPage = document.createElement('div');
+            solutionPage.className = 'page';
+            solutionPage.innerHTML = `
+                <header class="border-b-2 border-green-600 pb-2 mb-4">
+                    <div class="flex justify-between items-end">
+                        <div>
+                            <h1 class="text-xl font-bold uppercase tracking-wider text-green-800">Lösungsblatt</h1>
+                            <p class="text-xs text-gray-600 mt-1">Achtung: Längen können durch den Druck nicht maßstabsgetreu sein!</p>
+                        </div>
+                    </div>
+                </header>
+                <!-- Gap reduziert damit mehr Platz für Canvas ist -->
+                <div id="solutions-grid" class="grid grid-cols-2 gap-4 content-start"></div>
+            `;
+            solutionContainer.appendChild(solutionPage);
+            const solutionsGrid = solutionPage.querySelector('#solutions-grid');
+
+
+            // Wir erstellen 4 Aufgaben
+            for (let i = 1; i <= 4; i++) {
+                // Maße generieren (in cm)
+                let width = randomInt(3, 7);
+                let height = randomInt(2, 6);
+                let depth = randomInt(1, 3) * 2; 
+
+                const isCube = Math.random() < 0.25;
+                if (isCube) {
+                    const size = randomInt(1, 2) * 2 + 2; 
+                    width = height = depth = size;
+                }
+
+                currentTasks.push({ id: i, width, height, depth, isCube });
+
+                // 1. Aufgabenblatt Seite erstellen
+                const taskPage = document.createElement('div');
+                taskPage.className = 'page';
+                taskPage.innerHTML = createTaskPageHTML(i, width, height, depth, isCube, difficulty);
+                taskContainer.appendChild(taskPage);
+
+                // 2. Lösungselement erstellen
+                drawSolution(i, width, height, depth, solutionsGrid);
+            }
+        }
+
+        function formatLength(valInCm, difficulty) {
+            if (difficulty === 'easy') {
+                return `${valInCm} cm`;
+            } else {
+                // Hard mode
+                const rand = Math.random();
+                if (rand < 0.4) {
+                    return `${valInCm * 10} mm`;
+                } else if (rand > 0.8 && valInCm % 10 === 0) {
+                    return `${valInCm / 10} dm`.replace('.', ','); 
+                } else {
+                    return `${valInCm} cm`;
+                }
+            }
+        }
+
+        function createTaskPageHTML(index, w, h, d, isCube, difficulty) {
+            let desc = "";
+            let title = isCube ? "Würfel" : "Quader";
+            
+            // Kompaktere Darstellung der Maße
+            if (isCube) {
+                desc = `<div class="flex items-center gap-4 text-lg">
+                            <span>Konstruiere einen <strong>Würfel</strong>:</span>
+                            <div class="font-mono font-bold bg-blue-50 px-3 py-1 border border-blue-200 rounded">
+                                a = ${formatLength(w, difficulty)}
+                            </div>
+                        </div>`;
+            } else {
+                desc = `<div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6 text-lg">
+                            <span>Konstruiere einen <strong>Quader</strong>:</span>
+                            <div class="flex gap-4 font-mono font-bold bg-blue-50 px-3 py-1 border border-blue-200 rounded">
+                                <span>a = ${formatLength(w, difficulty)}</span>
+                                <span class="text-gray-400">|</span>
+                                <span>b = ${formatLength(h, difficulty)}</span>
+                                <span class="text-gray-400">|</span>
+                                <span>c = ${formatLength(d, difficulty)}</span>
+                            </div>
+                        </div>`;
+            }
+
+            return `
+            <header class="border-b-2 border-gray-800 pb-2 mb-4">
+                <div class="flex justify-between items-end">
+                    <div>
+                        <h1 class="text-2xl font-bold uppercase tracking-wider">Aufgabe ${index}</h1>
+                        <p class="text-gray-600 text-sm">Schrägbild: ${title}</p>
+                    </div>
+                    <div class="text-right">
+                        <div class="border-b border-gray-400 w-40 mb-1"></div>
+                        <p class="text-[10px] text-gray-500">Name / Datum</p>
+                    </div>
+                </div>
+            </header>
+
+            <div class="mb-2">
+                ${desc}
+            </div>
+            
+            <!-- Großer Zeichenbereich -->
+            <div class="draw-area bg-white rounded flex items-end justify-start p-4">
+                <span class="text-xs text-gray-300 select-none absolute bottom-4 right-4">DIN A4 - Zeichenbereich</span>
+            </div>
+            `;
+        }
+
+        function drawSolution(id, w, h, d, container) {
+            const canvasId = `canvas-sol-${id}`;
+            const wrap = document.createElement('div');
+            // Keine feste Breite für den Wrapper, damit er in das Grid passt
+            wrap.className = "border p-2 bg-white rounded flex flex-col items-center break-inside-avoid shadow-sm";
+            // Canvas Größe leicht erhöht um Abschneiden zu verhindern
+            wrap.innerHTML = `<h4 class="font-bold text-gray-700 mb-1 border-b w-full text-center pb-1 text-sm">Aufgabe ${id}</h4>
+                              <canvas id="${canvasId}" width="450" height="400" style="max-width:100%; height:auto;"></canvas>
+                              <div class="text-[12px] mt-1 text-gray-600 text-center font-mono bg-yellow-50 px-2 py-1 rounded border border-yellow-100">
+                                c=${d}cm &rarr; c'=${d/2}cm
+                              </div>`;
+            container.appendChild(wrap);
+
+            const canvas = document.getElementById(canvasId);
+            const ctx = canvas.getContext('2d');
+
+            const scale = 37.8; // px pro cm (approx 96 DPI)
+            
+            const angle = Math.PI / 4;
+            const drawDepth = d / 2;
+            
+            const offsetX = drawDepth * Math.cos(angle) * scale;
+            const offsetY = drawDepth * Math.sin(angle) * scale;
+            
+            const totalW = (w * scale) + offsetX;
+            const totalH = (h * scale) + offsetY;
+
+            // Zentrieren im Canvas: Berechne Startpunkt so, dass Zeichnung genau in der Mitte ist
+            const startX = (canvas.width - totalW) / 2;
+            
+            // Y-Koordinate: Canvas Y=0 ist oben. Wir zeichnen von unten (startY) nach oben.
+            // Die Zeichnung ist 'totalH' hoch.
+            // Um vertikal zu zentrieren: Oberer Freiraum = (CanvasHeight - totalH) / 2.
+            // startY (Bodenlinie) = Oberer Freiraum + totalH.
+            const startY = (canvas.height - totalH) / 2 + totalH;
+
+            ctx.lineWidth = 1.5;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            
+            function line(x1, y1, x2, y2, isDashed = false) {
+                ctx.beginPath();
+                if (isDashed) {
+                    ctx.setLineDash([5, 5]);
+                    ctx.strokeStyle = '#666'; 
+                } else {
+                    ctx.setLineDash([]);
+                    ctx.strokeStyle = '#000';
+                }
+                
+                const px1 = startX + x1 * scale;
+                const py1 = startY - y1 * scale;
+                const px2 = startX + x2 * scale;
+                const py2 = startY - y2 * scale;
+
+                ctx.moveTo(px1, py1);
+                ctx.lineTo(px2, py2);
+                ctx.stroke();
+            }
+
+            function project(x, y, z) {
+                const f = 0.5;
+                const x_2d = x + (z * f * Math.cos(Math.PI/4));
+                const y_2d = y + (z * f * Math.sin(Math.PI/4));
+                return {x: x_2d, y: y_2d};
+            }
+
+            const p = [
+                project(0,0,0), 
+                project(w,0,0), 
+                project(w,h,0), 
+                project(0,h,0), 
+                project(0,0,d), 
+                project(w,0,d), 
+                project(w,h,d), 
+                project(0,h,d)  
+            ];
+
+            // Vorderseite
+            line(p[0].x, p[0].y, p[1].x, p[1].y);
+            line(p[1].x, p[1].y, p[2].x, p[2].y);
+            line(p[2].x, p[2].y, p[3].x, p[3].y);
+            line(p[3].x, p[3].y, p[0].x, p[0].y);
+
+            // Rückseite
+            line(p[4].x, p[4].y, p[5].x, p[5].y, true);
+            line(p[5].x, p[5].y, p[6].x, p[6].y);
+            line(p[6].x, p[6].y, p[7].x, p[7].y);
+            line(p[7].x, p[7].y, p[4].x, p[4].y, true);
+
+            // Verbindungen
+            line(p[0].x, p[0].y, p[4].x, p[4].y, true);
+            line(p[1].x, p[1].y, p[5].x, p[5].y);
+            line(p[2].x, p[2].y, p[6].x, p[6].y);
+            line(p[3].x, p[3].y, p[7].x, p[7].y);
+
+            // Beschriftung der Längen
+            ctx.font = "bold 14px sans-serif";
+            
+            // Helper Funktion für Text mit weißem Rand (Halo) für bessere Lesbarkeit
+            function drawLabel(text, x, y, align = "center", baseline = "middle") {
+                ctx.textAlign = align;
+                ctx.textBaseline = baseline;
+                ctx.lineJoin = "round";
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = "white"; // Weißer Rand
+                ctx.strokeText(text, x, y);
+                ctx.fillStyle = "black";
+                ctx.fillText(text, x, y);
+            }
+            
+            // a (Breite - unten mittig)
+            drawLabel(`a=${w}cm`, startX + (w*scale)/2, startY + 15, "center", "top");
+            
+            // b (Höhe - links mittig)
+            drawLabel(`b=${h}cm`, startX - 15, startY - (h*scale)/2, "right", "middle");
+            
+            // c (Tiefe - an der schrägen Kante 1-5 / unten rechts)
+            const mx = (p[1].x + p[5].x)/2 * scale + startX;
+            const my = startY - (p[1].y + p[5].y)/2 * scale;
+            // Etwas nach unten rechts versetzt
+            drawLabel(`c=${d}cm`, mx + 10, my + 5, "left", "top");
+        }
+
+        function printSheet(type) {
+            const taskContainer = document.getElementById('tasks-pages-container');
+            const solContainer = document.getElementById('solution-pages-container');
+
+            if (type === 'tasks') {
+                taskContainer.classList.remove('hidden');
+                solContainer.classList.add('hidden');
+            } else {
+                taskContainer.classList.add('hidden');
+                solContainer.classList.remove('hidden');
+            }
+
+            setTimeout(() => {
+                window.print();
+            }, 500);
+        }
+
+        init();
+    </script>
+</body>
+</html>
