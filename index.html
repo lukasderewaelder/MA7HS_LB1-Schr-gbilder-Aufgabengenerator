@@ -3,440 +3,625 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Schrägbilder Generator - Quader & Würfel</title>
+    <title>Interaktiver Schrägbild-Generator</title>
+    <!-- Tailwind CSS für modernes, ansprechendes UI -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome für Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;700&display=swap');
-        
-        body {
-            font-family: 'Noto Sans', sans-serif;
-            background-color: #f3f4f6;
-        }
-
-        /* A4 Papier Simulation für den Bildschirm */
-        .page {
-            background: white;
-            width: 210mm;
-            height: 297mm; /* Fixe Höhe für exaktes A4 */
-            margin: 20px auto;
-            padding: 15mm; /* Etwas weniger Padding für mehr Platz */
-            box-shadow: 0 0 10px rgba(0,0,0,0.1);
-            position: relative;
-            display: flex;
-            flex-direction: column;
-            box-sizing: border-box; 
-        }
-
-        .draw-area {
-            border: 2px dashed #e5e7eb;
-            flex-grow: 1; /* Nimmt den restlichen Platz ein */
-            width: 100%;
-            margin-top: 10px;
-            position: relative;
-        }
-
-        /* Druck-Einstellungen */
+        /* Druck-Layout für das Lösungs- und Aufgabenblatt (A4 Maßstabsgetreu) */
         @media print {
-            @page {
-                size: A4;
-                margin: 0;
-            }
+            /* Alle UI-Elemente ausblenden, die nicht auf das Arbeitsblatt gehören */
             body {
-                background: white;
+                background: white !important;
+                color: black !important;
+                padding: 0 !important;
+                margin: 0 !important;
             }
             .no-print {
                 display: none !important;
             }
-            .page {
-                box-shadow: none;
+            /* Druck-Arbeitsblatt sichtbar machen (reines Schwarz-Weiß auf weißem Papier) */
+            .print-page {
+                display: block !important;
+                width: 21cm;
+                height: 29.7cm;
+                padding: 1.2cm;
+                box-sizing: border-box;
+                position: relative;
+                font-family: 'Segoe UI', Arial, sans-serif;
+                background: white !important;
+            }
+            /* Den Canvas auf exakt 14cm x 14cm für den 100% maßstabsgetreuen Druck zwingen */
+            .print-canvas-container {
+                width: 14cm !important;
+                height: 14cm !important;
+                margin: 0.8cm auto !important;
+                display: flex !important;
+                justify-content: center;
+                align-items: center;
+                background: white !important;
+            }
+            #print-canvas {
+                width: 14cm !important;
+                height: 14cm !important;
+                border: none !important;
+                background: white !important;
+            }
+            /* Keine Farben beim Drucken */
+            .print-accent {
+                color: black !important;
+                border-color: black !important;
+            }
+            .print-border {
+                border-top: 2px solid black !important;
+                border-bottom: 1px solid black !important;
+            }
+            .print-box {
+                background: white !important;
+                border: 1px solid black !important;
+                border-left: 4px solid black !important;
+            }
+            @page {
+                size: A4;
                 margin: 0;
-                width: 100%;
-                height: 297mm;
-                page-break-after: always;
-                border: none;
-                padding: 15mm;
             }
-            /* Verhindert leere Seite am Ende */
-            .page:last-child {
-                page-break-after: auto;
-            }
-            
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
         }
-
-        canvas {
-            display: block;
-            margin: 0 auto;
+        
+        /* Standardmäßig ist das Drucklayout auf dem Bildschirm unsichtbar */
+        .print-page {
+            display: none;
         }
     </style>
 </head>
-<body class="text-gray-800">
+<body class="bg-slate-100 min-h-screen flex flex-col font-sans">
 
-    <!-- Steuerpanel (Nicht druckbar) -->
-    <div class="no-print bg-blue-800 text-white p-4 sticky top-0 z-50 shadow-lg">
-        <div class="max-w-5xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
-            <div>
-                <h1 class="text-xl font-bold">📐 Schrägbilder Generator</h1>
-                <p class="text-sm opacity-80">Erstellt individuelle Aufgabenblätter (1 Aufgabe pro Seite)</p>
+    <!-- START-MODAL FÜR KLASSENSTUFE -->
+    <div id="grade-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center z-50 no-print">
+        <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full mx-4 border border-slate-200">
+            <div class="text-center mb-6">
+                <div class="w-16 h-16 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl">
+                    <i class="fa-solid fa-graduation-cap"></i>
+                </div>
+                <h2 class="text-2xl font-bold text-slate-800">Klassenstufe auswählen</h2>
             </div>
             
-            <div class="flex flex-wrap gap-2 items-center">
-                <label class="flex items-center space-x-2 bg-blue-700 px-3 py-2 rounded cursor-pointer">
-                    <span>Schwierigkeit:</span>
-                    <select id="difficulty" class="text-black rounded px-2 py-1">
-                        <option value="easy">Leicht (nur cm)</option>
-                        <option value="hard">Schwer (mm, cm, dm)</option>
-                    </select>
-                </label>
-                
-                <button onclick="generateTasks()" class="bg-green-500 hover:bg-green-600 px-4 py-2 rounded font-bold transition">
-                    🔄 Neue Aufgaben
+            <div class="flex flex-col gap-3">
+                <button onclick="selectGrade('5')" class="w-full py-4 px-6 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-400 rounded-xl text-left font-semibold text-slate-700 hover:text-blue-700 transition flex justify-between items-center group">
+                    <span>Klassenstufe 5 <span class="text-xs font-normal text-slate-400 block mt-1">Würfel (Glatte, gerade Maße)</span></span>
+                    <i class="fa-solid fa-chevron-right text-slate-300 group-hover:text-blue-500 transition"></i>
                 </button>
-            </div>
-
-            <div class="flex gap-2">
-                <button onclick="printSheet('tasks')" class="bg-white text-blue-800 hover:bg-gray-100 px-4 py-2 rounded font-bold transition flex items-center gap-2">
-                    🖨️ Aufgaben drucken
+                <button onclick="selectGrade('6-7')" class="w-full py-4 px-6 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-400 rounded-xl text-left font-semibold text-slate-700 hover:text-blue-700 transition flex justify-between items-center group">
+                    <span>Klassenstufe 6 & 7 <span class="text-xs font-normal text-slate-400 block mt-1">Quader & Würfel (Freie Maße)</span></span>
+                    <i class="fa-solid fa-chevron-right text-slate-300 group-hover:text-blue-500 transition"></i>
                 </button>
-                <button onclick="printSheet('solutions')" class="bg-blue-900 hover:bg-blue-950 px-4 py-2 rounded font-bold transition flex items-center gap-2 border border-blue-500">
-                    🔍 Lösungen drucken
+                <button onclick="selectGrade('8')" class="w-full py-4 px-6 bg-slate-100 border border-slate-200 rounded-xl text-left font-semibold text-slate-400 cursor-not-allowed flex justify-between items-center">
+                    <span>Klassenstufe 8+ <span class="text-xs font-normal text-slate-400 block mt-1">In Kürze verfügbar</span></span>
+                    <i class="fa-solid fa-lock text-slate-300"></i>
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- Hauptinhalt -->
-    <div id="content-wrapper" class="pb-20">
+    <!-- HEADER (no-print) -->
+    <header class="bg-blue-800 text-white p-4 shadow-md no-print">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-xl font-bold flex items-center gap-2">
+                <i class="fa-solid fa-cube text-yellow-400"></i>
+                Schrägbild-Generator für die Schule
+            </h1>
+            <div class="flex items-center gap-3">
+                <span id="header-grade-badge" class="text-xs bg-blue-700 px-3 py-1 rounded-full font-semibold">Klasse: ausstehend</span>
+                <button onclick="showGradeModal()" class="text-xs bg-blue-900 hover:bg-blue-950 px-3 py-1 rounded-full text-slate-200 hover:text-white transition">
+                    <i class="fa-solid fa-arrows-rotate mr-1"></i>Wechseln
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- HAUPTBEREICH (no-print) -->
+    <main class="container mx-auto flex-grow p-4 lg:p-6 flex flex-col lg:flex-row gap-6 no-print">
         
-        <!-- Anleitung (Nur Digital sichtbar) -->
-        <div class="max-w-[210mm] mx-auto mt-6 mb-6 no-print">
-            <section class="bg-yellow-50 p-6 rounded-lg border border-yellow-200 shadow-sm">
-                <h3 class="font-bold text-lg mb-3 flex items-center gap-2 text-yellow-800">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    Digitale Anleitung zum Zeichnen (Erscheint nicht im Druck)
-                </h3>
-                <ul class="list-disc list-inside space-y-2 text-gray-700 ml-2">
-                    <li>Zeichne die <strong>Vorderfläche</strong> in wahrer Größe.</li>
-                    <li>Zeichne die nach hinten verlaufenden Kanten (Tiefe) im <strong>Winkel von 45°</strong>.</li>
-                    <li>Verkürze die nach hinten laufenden Kanten auf die <strong>Hälfte</strong> der Länge.</li>
-                    <li>Sichtbare Kanten sind durchgezogen, <strong>nicht sichtbare Kanten</strong> werden <span class="border-b-2 border-dashed border-gray-600">gestrichelt</span> gezeichnet.</li>
-                    <li>Beschrifte die Eckpunkte und Kantenlängen.</li>
-                </ul>
-            </section>
-        </div>
-
-        <!-- Container für Aufgaben-Seiten -->
-        <div id="tasks-pages-container">
-            <!-- Wird per JS befüllt -->
-        </div>
-
-        <!-- SEITE: LÖSUNGEN -->
-        <div id="solution-pages-container" class="hidden">
-             <!-- Wird per JS befüllt -->
-        </div>
-
-    </div>
-
-    <script>
-        // Globale Speicherung der aktuellen Aufgaben
-        let currentTasks = [];
-
-        function init() {
-            generateTasks();
-        }
-
-        // Hilfsfunktion: Zufallszahl mit Schrittweite (für Dezimalzahlen)
-        function randomStep(min, max, step) {
-            // Berechnet Anzahl der Schritte
-            const steps = Math.floor((max - min) / step);
-            const randSteps = Math.floor(Math.random() * (steps + 1));
-            // Berechnet Wert und rundet auf 2 Nachkommastellen um Floating Point Fehler zu vermeiden
-            const val = min + randSteps * step;
-            return Math.round(val * 100) / 100;
-        }
-
-        // Generiert die Aufgaben
-        function generateTasks() {
-            const difficulty = document.getElementById('difficulty').value;
-            const taskContainer = document.getElementById('tasks-pages-container');
-            const solutionContainer = document.getElementById('solution-pages-container');
+        <!-- SIDEBAR / EINSTELLUNGEN -->
+        <section class="w-full lg:w-96 bg-white rounded-xl shadow-lg p-5 flex flex-col gap-6 border border-slate-200">
             
-            taskContainer.innerHTML = '';
-            solutionContainer.innerHTML = '';
-            currentTasks = [];
+            <!-- Sperrbereich für Klassenstufe 8+ -->
+            <div id="locked-panel" class="hidden p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-center flex-grow flex flex-col justify-center items-center gap-3">
+                <i class="fa-solid fa-lock text-3xl text-yellow-600 animate-bounce"></i>
+                <h3 class="font-bold text-yellow-800 text-sm">Bereich noch gesperrt</h3>
+                <p class="text-xs text-yellow-700 leading-relaxed">
+                    Klassenstufen ab Klasse 8 werden in einem späteren Update freigeschaltet.
+                </p>
+                <button onclick="showGradeModal()" class="mt-2 py-2 px-4 bg-yellow-600 hover:bg-yellow-700 text-white font-semibold text-xs rounded transition">
+                    Klassenstufe wechseln
+                </button>
+            </div>
 
-            // Container für Lösungen vorbereiten
-            const solutionPage = document.createElement('div');
-            solutionPage.className = 'page';
-            solutionPage.innerHTML = `
-                <header class="border-b-2 border-green-600 pb-2 mb-4">
-                    <div class="flex justify-between items-end">
-                        <div>
-                            <h1 class="text-xl font-bold uppercase tracking-wider text-green-800">Lösungsblatt</h1>
-                            <p class="text-xs text-gray-600 mt-1">Achtung: Längen sind durch den Druck nie maßstabsgetreu! </p>
+            <!-- Aktiver Steuerungsbereich -->
+            <div id="active-controls" class="flex flex-col gap-5">
+                
+                <!-- Unsichtbares Steuerungselement, um JS-Fehler zu vermeiden -->
+                <select id="shape" class="hidden">
+                    <option value="quader">Quader</option>
+                    <option value="wuerfel">Würfel</option>
+                </select>
+                
+                <!-- Automatisch generierte Maße Anzeige -->
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <div class="flex justify-between items-center mb-3 border-b pb-1.5">
+                        <span class="text-sm font-bold text-slate-800">Generierte Aufgabe</span>
+                        <span id="shape-badge" class="text-xs bg-blue-100 text-blue-700 font-semibold px-2 py-0.5 rounded-full">Körper</span>
+                    </div>
+                    
+                    <div class="flex flex-col gap-2">
+                        <div class="flex justify-between items-center bg-white p-3 rounded-lg border border-slate-200">
+                            <span class="text-xs font-bold text-slate-500">Breite a (Vorderseite)</span>
+                            <span id="display-a" class="text-base font-extrabold text-blue-800">-</span>
+                        </div>
+                        <div id="group-b-display" class="flex justify-between items-center bg-white p-3 rounded-lg border border-slate-200">
+                            <span class="text-xs font-bold text-slate-500">Tiefe b (nach hinten)</span>
+                            <span id="display-b" class="text-base font-extrabold text-blue-800">-</span>
+                        </div>
+                        <div id="group-c-display" class="flex justify-between items-center bg-white p-3 rounded-lg border border-slate-200">
+                            <span class="text-xs font-bold text-slate-500">Höhe c (nach oben)</span>
+                            <span id="display-c" class="text-base font-extrabold text-blue-800">-</span>
                         </div>
                     </div>
-                </header>
-                <!-- Gap reduziert damit mehr Platz für Canvas ist -->
-                <div id="solutions-grid" class="grid grid-cols-2 gap-4 content-start"></div>
-            `;
-            solutionContainer.appendChild(solutionPage);
-            const solutionsGrid = solutionPage.querySelector('#solutions-grid');
 
-
-            // Wir erstellen 4 Aufgaben
-            for (let i = 1; i <= 4; i++) {
-                // NEU: Maße generieren mit Dezimalstellen
-                
-                // Breite (a) und Höhe (b): 2.5 bis 7.5 cm in 0.1 cm (1mm) Schritten
-                // z.B. 2.8, 3.5, 4.0
-                let width = randomStep(2.5, 7.5, 0.1);
-                let height = randomStep(2.0, 6.0, 0.1);
-                
-                // Tiefe (c): 1.0 bis 4.0 cm in 0.2 cm (2mm) Schritten
-                // Das garantiert, dass die Hälfte (c/2) immer ganze mm sind.
-                // z.B. 2.2 cm -> 22 mm -> Hälfte 11 mm (OK)
-                // z.B. 2.3 cm -> 23 mm -> Hälfte 11.5 mm (Wäre schlecht lesbar, daher ausgeschlossen durch step 0.2)
-                let depth = randomStep(1.0, 4.0, 0.2); 
-
-                const isCube = Math.random() < 0.25;
-                if (isCube) {
-                    // Für den Würfel muss die Kantenlänge auch durch 0.2 teilbar sein (für die Tiefe)
-                    const size = randomStep(2.0, 5.0, 0.2); 
-                    width = height = depth = size;
-                }
-
-                currentTasks.push({ id: i, width, height, depth, isCube });
-
-                // 1. Aufgabenblatt Seite erstellen
-                const taskPage = document.createElement('div');
-                taskPage.className = 'page';
-                taskPage.innerHTML = createTaskPageHTML(i, width, height, depth, isCube, difficulty);
-                taskContainer.appendChild(taskPage);
-
-                // 2. Lösungselement erstellen
-                drawSolution(i, width, height, depth, solutionsGrid);
-            }
-        }
-
-        // Formatiert Zahlen für die deutsche Anzeige (Komma statt Punkt)
-        function formatNumber(num) {
-            return num.toLocaleString('de-DE');
-        }
-
-        function formatLength(valInCm, difficulty) {
-            // valInCm ist float (z.B. 2.8)
-            
-            if (difficulty === 'easy') {
-                // Leicht: Immer cm, mit Komma
-                return `${formatNumber(valInCm)} cm`;
-            } else {
-                // Schwer: Einheiten mischen
-                const rand = Math.random();
-                if (rand < 0.5) {
-                    // mm (z.B. 2.8 cm -> 28 mm)
-                    return `${formatNumber(valInCm * 10)} mm`;
-                } else {
-                    // cm (z.B. 2.8 cm)
-                    return `${formatNumber(valInCm)} cm`;
-                }
-                // dm lassen wir bei Dezimalzahlen mit Komma eher weg, 
-                // da 0,28 dm für Schüler oft verwirrend ist im Vergleich zu 2,8 cm.
-            }
-        }
-
-        function createTaskPageHTML(index, w, h, d, isCube, difficulty) {
-            let desc = "";
-            let title = isCube ? "Würfel" : "Quader";
-            
-            // Kompaktere Darstellung der Maße
-            if (isCube) {
-                desc = `<div class="flex items-center gap-4 text-lg">
-                            <span>Konstruiere einen <strong>Würfel</strong>:</span>
-                            <div class="font-mono font-bold bg-blue-50 px-3 py-1 border border-blue-200 rounded">
-                                a = ${formatLength(w, difficulty)}
-                            </div>
-                        </div>`;
-            } else {
-                desc = `<div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6 text-lg">
-                            <span>Konstruiere einen <strong>Quader</strong>:</span>
-                            <div class="flex gap-4 font-mono font-bold bg-blue-50 px-3 py-1 border border-blue-200 rounded">
-                                <span>a = ${formatLength(w, difficulty)}</span>
-                                <span class="text-gray-400">|</span>
-                                <span>b = ${formatLength(h, difficulty)}</span>
-                                <span class="text-gray-400">|</span>
-                                <span>c = ${formatLength(d, difficulty)}</span>
-                            </div>
-                        </div>`;
-            }
-
-            return `
-            <header class="border-b-2 border-gray-800 pb-2 mb-4">
-                <div class="flex justify-between items-end">
-                    <div>
-                        <h1 class="text-2xl font-bold uppercase tracking-wider">Aufgabe ${index}</h1>
-                        <p class="text-gray-600 text-sm">Schrägbild: ${title}</p>
-                    </div>
-                    <div class="text-right">
-                        <div class="border-b border-gray-400 w-40 mb-1"></div>
-                        <p class="text-[10px] text-gray-500">Name / Datum</p>
-                    </div>
+                    <button onclick="generateNewTask()" class="w-full mt-4 py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-sm shadow transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-dice text-lg"></i> Neue Maße würfeln
+                    </button>
                 </div>
-            </header>
 
-            <div class="mb-2">
-                ${desc}
+                <!-- Export-Optionen (Reines PDF) -->
+                <div class="flex flex-col gap-2 mt-2">
+                    <button onclick="printSheet('task')" class="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-sm shadow transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-print"></i> 1. Aufgabenblatt drucken (PDF)
+                    </button>
+                    <button onclick="printSheet('solution')" class="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-sm shadow transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-check-double"></i> 2. Lösungsblatt drucken (PDF)
+                    </button>
+                    <p class="text-[11px] text-slate-500 text-center italic mt-1">Das Aufgabenblatt enthält eine leere Zeichenbox, das Lösungsblatt die fertige Zeichnung.</p>
+                </div>
             </div>
-            
-            <!-- Großer Zeichenbereich -->
-            <div class="draw-area bg-white rounded flex items-end justify-start p-4">
-                <span class="text-xs text-gray-300 select-none absolute bottom-4 right-4">DIN A4 - Zeichenbereich</span>
+        </section>
+
+        <!-- VISUALISIERUNG -->
+        <section class="flex-grow bg-white rounded-xl shadow-lg p-5 border border-slate-200 flex flex-col items-center justify-center min-h-[500px]">
+            <div class="relative bg-slate-50 p-4 rounded-lg border border-slate-300 shadow-inner max-w-full">
+                <div class="flex justify-between items-center text-xs text-slate-500 mb-2 font-mono">
+                    <span><i class="fa-solid fa-file-invoice"></i> Zeichenfläche (Weißes Papier, Maßstab 1:1)</span>
+                    <span id="canvas-dim-display">Maßstab 1:1</span>
+                </div>
+                
+                <canvas id="canvas" width="600" height="600" class="bg-white shadow rounded block max-w-full"></canvas>
             </div>
-            `;
+
+            <!-- Live-Rechenweg / Konstruktionshilfe -->
+            <div class="w-full mt-6 bg-slate-50 border border-slate-200 rounded-lg p-4">
+                <h3 class="text-sm font-bold text-slate-800 mb-2 flex items-center gap-2">
+                    <i class="fa-solid fa-circle-info text-blue-500"></i>
+                    Konstruktionsanleitung (Schritt-für-Schritt)
+                </h3>
+                <div id="live-guide" class="text-xs text-slate-600 space-y-2 leading-relaxed">
+                    <!-- Wird dynamisch befüllt -->
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- DRUCK-LAYOUT: REINES SCHWARZ-WEISS AUF WEISSEM PAPIER OHNE JEGLICHE GITTER -->
+    <div class="print-page">
+        <!-- Kopfzeile wie auf einem echten Schul-Arbeitsblatt (Reines Schwarz-Weiß) -->
+        <table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-family: sans-serif;">
+            <tr>
+                <td id="print-title-header" style="font-size: 20px; font-weight: bold; padding-bottom: 5px; color: #000000;" class="print-accent">AUFGABENBLATT: Schrägbild zeichnen</td>
+                <td style="text-align: right; font-size: 12px; color: #000000;" id="print-date">Datum: ______________</td>
+            </tr>
+            <tr style="border-top: 2px solid #000000; border-bottom: 1px solid #000000;" class="print-border">
+                <td style="padding: 10px 0; font-size: 14px;"><strong>Name:</strong> ____________________________________</td>
+                <td style="padding: 10px 0; font-size: 14px; text-align: right;"><strong>Klasse:</strong> _________</td>
+            </tr>
+        </table>
+
+        <!-- Aufgabenstellung (Reines Schwarz-Weiß mit schlichtem Rahmen) -->
+        <div style="margin-bottom: 15px; font-size: 13px; line-height: 1.5; color: #000000; background: #ffffff; padding: 10px; border: 1px solid #000000; border-left: 5px solid #000000;" class="print-box">
+            <strong id="print-task-header">Aufgabe:</strong>
+            <div style="margin-top: 5px; font-weight: bold;" id="print-task-details">
+                Körper: -
+            </div>
+        </div>
+
+        <!-- Der maßstabsgetreue Canvas beim Drucken (Maximale Größe von 14cm x 14cm auf rein weißem Papier) -->
+        <div class="print-canvas-container">
+            <canvas id="print-canvas" width="530" height="530"></canvas>
+        </div>
+
+        <!-- Fußzeile -->
+        <div style="position: absolute; bottom: 0.8cm; left: 1.2cm; right: 1.2cm; text-align: center; font-size: 10px; color: #000000; border-top: 1px solid #000000; padding-top: 8px;">
+            Schrägbild-Generator. Bitte beim Ausdrucken zwingend "Tatsächliche Größe" (Skalierung 100%) wählen, um Maßhaltigkeit auf weißem Papier zu garantieren.
+        </div>
+    </div>
+
+    <!-- SCRIPT LOGIK -->
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Konstante für echte Zentimeter im Webbrowser (96 DPI Standard)
+        // 1 inch = 2.54 cm -> 96 / 2.54 = 37.795275591 Pixel pro Zentimeter
+        const CM_TO_PX = 37.795275591;
+
+        // UI Elemente referenzieren
+        const gradeModal = document.getElementById('grade-modal');
+        const headerGradeBadge = document.getElementById('header-grade-badge');
+        const shapeSelect = document.getElementById('shape');
+        
+        const displayA = document.getElementById('display-a');
+        const displayB = document.getElementById('display-b');
+        const displayC = document.getElementById('display-c');
+        const groupBDisplay = document.getElementById('group-b-display');
+        const groupCDisplay = document.getElementById('group-c-display');
+        const shapeBadge = document.getElementById('shape-badge');
+        
+        const activeControls = document.getElementById('active-controls');
+        const lockedPanel = document.getElementById('locked-panel');
+
+        // Globale Variablen für Maße & Modus
+        let currentGrade = null;
+        let currentA = 4.0;
+        let currentB = 4.0;
+        let currentC = 4.0;
+        let currentShape = 'wuerfel';
+        let printMode = 'solution'; // 'task' oder 'solution'
+
+        // Festgelegte didaktische Konstanten für den Schulunterricht
+        const PROJ_MODE = 'school'; // Immer schulkonform mit Kästchendiagonalen-Äquivalent
+        const ALPHA = 45;           // Immer 45 Grad
+        const Q = 0.5;              // Immer um die Hälfte verkürzt
+
+        // Event Listener initialisieren
+        document.querySelectorAll('input, select').forEach(element => {
+            element.addEventListener('input', handleUIChanges);
+        });
+
+        // Heutiges Datum ins Druck-Arbeitsblatt eintragen
+        const today = new Date();
+        document.getElementById('print-date').innerText = `Datum: ${today.toLocaleDateString('de-DE')}`;
+
+        // Zeigt das Klassenstufen-Modal
+        function showGradeModal() {
+            gradeModal.classList.remove('hidden');
         }
 
-        function drawSolution(id, w, h, d, container) {
-            const canvasId = `canvas-sol-${id}`;
-            const wrap = document.createElement('div');
-            // Keine feste Breite für den Wrapper, damit er in das Grid passt
-            wrap.className = "border p-2 bg-white rounded flex flex-col items-center break-inside-avoid shadow-sm";
+        // Wird beim Klicken im Modal aufgerufen
+        function selectGrade(grade) {
+            currentGrade = grade;
+            gradeModal.classList.add('hidden');
             
-            // Text unten: Formatiert die halbe Tiefe
-            const halfD = Math.round((d / 2) * 100) / 100; // Rundungsfehler vermeiden
-            
-            wrap.innerHTML = `<h4 class="font-bold text-gray-700 mb-1 border-b w-full text-center pb-1 text-sm">Aufgabe ${id}</h4>
-                              <canvas id="${canvasId}" width="450" height="400" style="max-width:100%; height:auto;"></canvas>
-                              <div class="text-[12px] mt-1 text-gray-600 text-center font-mono bg-yellow-50 px-2 py-1 rounded border border-yellow-100">
-                                c=${formatNumber(d)}cm &rarr; c'=${formatNumber(halfD)}cm
-                              </div>`;
-            container.appendChild(wrap);
+            // UI Badge aktualisieren
+            if (grade === '5') {
+                headerGradeBadge.innerText = "Klasse: 5";
+                shapeSelect.value = 'wuerfel';
+                shapeSelect.disabled = true;
+            } else if (grade === '6-7') {
+                headerGradeBadge.innerText = "Klasse: 6 & 7";
+                shapeSelect.value = 'quader';
+                shapeSelect.disabled = false;
+            } else {
+                headerGradeBadge.innerText = "Klasse: 8+";
+            }
 
-            const canvas = document.getElementById(canvasId);
-            const ctx = canvas.getContext('2d');
+            // Neue Aufgabe für diese Klassenstufe auswürfeln
+            generateNewTask();
+        }
 
-            const scale = 37.8; // px pro cm (approx 96 DPI)
-            
-            const angle = Math.PI / 4;
-            const drawDepth = d / 2;
-            
-            const offsetX = drawDepth * Math.cos(angle) * scale;
-            const offsetY = drawDepth * Math.sin(angle) * scale;
-            
-            const totalW = (w * scale) + offsetX;
-            const totalH = (h * scale) + offsetY;
+        // Generiert vollautomatisch Maße basierend auf Klassenstufe
+        function generateNewTask() {
+            if (!currentGrade) return;
 
-            // Zentrieren im Canvas
-            const startX = (canvas.width - totalW) / 2;
-            const startY = (canvas.height - totalH) / 2 + totalH;
-
-            ctx.lineWidth = 1.5;
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-            
-            function line(x1, y1, x2, y2, isDashed = false) {
-                ctx.beginPath();
-                if (isDashed) {
-                    ctx.setLineDash([5, 5]);
-                    ctx.strokeStyle = '#666'; 
-                } else {
-                    ctx.setLineDash([]);
-                    ctx.strokeStyle = '#000';
-                }
+            if (currentGrade === '5') {
+                currentShape = 'wuerfel';
+                shapeSelect.value = 'wuerfel';
                 
-                const px1 = startX + x1 * scale;
-                const py1 = startY - y1 * scale;
-                const px2 = startX + x2 * scale;
-                const py2 = startY - y2 * scale;
+                // Generiere Kantenlänge zwischen 3.0 und 10.0 cm mit geraden mm-Zahlen (Zehntel teilbar durch 2)
+                const centimeters = Math.floor(Math.random() * (10 - 3 + 1)) + 3; // 3 bis 10
+                const tenths = [0, 2, 4, 6, 8][Math.floor(Math.random() * 5)];
+                
+                let calculated = centimeters + (tenths / 10);
+                if (calculated < 3.0) calculated = 3.0;
+                if (calculated > 10.0) calculated = 10.0;
 
-                ctx.moveTo(px1, py1);
-                ctx.lineTo(px2, py2);
-                ctx.stroke();
+                currentA = calculated;
+                currentB = calculated;
+                currentC = calculated;
+
+            } else if (currentGrade === '6-7') {
+                // Entscheide zufällig, ob Quader oder Würfel generiert wird (80% Quader, 20% Würfel)
+                const isCube = Math.random() < 0.2;
+                shapeSelect.value = isCube ? 'wuerfel' : 'quader';
+                currentShape = shapeSelect.value;
+
+                if (isCube) {
+                    currentA = parseFloat((Math.random() * (10.0 - 3.0) + 3.0).toFixed(1));
+                    currentB = currentA;
+                    currentC = currentA;
+                } else {
+                    currentA = parseFloat((Math.random() * (10.0 - 3.0) + 3.0).toFixed(1));
+                    currentB = parseFloat((Math.random() * (7.0 - 3.0) + 3.0).toFixed(1)); // Etwas flacher nach hinten
+                    currentC = parseFloat((Math.random() * (10.0 - 3.0) + 3.0).toFixed(1));
+                }
             }
 
-            function project(x, y, z) {
-                const f = 0.5;
-                const x_2d = x + (z * f * Math.cos(Math.PI/4));
-                const y_2d = y + (z * f * Math.sin(Math.PI/4));
-                return {x: x_2d, y: y_2d};
+            // UI Anzeige aktualisieren
+            updateTaskDisplay();
+            handleUIChanges();
+        }
+
+        // Aktualisiert die Karten in der Sidebar
+        function updateTaskDisplay() {
+            displayA.innerText = `${currentA.toLocaleString('de-DE', {minimumFractionDigits: 1})} cm`;
+            displayB.innerText = `${currentB.toLocaleString('de-DE', {minimumFractionDigits: 1})} cm`;
+            displayC.innerText = `${currentC.toLocaleString('de-DE', {minimumFractionDigits: 1})} cm`;
+
+            if (currentShape === 'wuerfel') {
+                shapeBadge.innerText = "Würfel";
+                groupBDisplay.classList.add('hidden');
+                groupCDisplay.classList.add('hidden');
+            } else {
+                shapeBadge.innerText = "Quader";
+                groupBDisplay.classList.remove('hidden');
+                groupCDisplay.classList.remove('hidden');
+            }
+        }
+
+        function handleUIChanges() {
+            if (!currentGrade) return;
+
+            // 1. Sperrbildschirm bei Klasse 8+ prüfen
+            if (currentGrade === '8') {
+                activeControls.classList.add('hidden');
+                lockedPanel.classList.remove('hidden');
+                drawLockedCanvas();
+                return;
+            } else {
+                activeControls.classList.remove('hidden');
+                lockedPanel.classList.add('hidden');
             }
 
-            const p = [
-                project(0,0,0), 
-                project(w,0,0), 
-                project(w,h,0), 
-                project(0,h,0), 
-                project(0,0,d), 
-                project(w,0,d), 
-                project(w,h,d), 
-                project(0,h,d)  
+            // Sync shapeSelect falls manuell geändert (obwohl meist automatisch)
+            currentShape = shapeSelect.value;
+            if (currentShape === 'wuerfel') {
+                currentB = currentA;
+                currentC = currentA;
+            }
+            updateTaskDisplay();
+
+            // Zeichnen
+            renderAll();
+        }
+
+        function drawLockedCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.font = "bold 16px sans-serif";
+            ctx.fillStyle = "#64748b";
+            ctx.textAlign = "center";
+            ctx.fillText("Dieses Modul ist für die gewählte", canvas.width/2, canvas.height/2 - 10);
+            ctx.fillText("Klassenstufe noch nicht aktiv.", canvas.width/2, canvas.height/2 + 15);
+        }
+
+        // Berechnet die 2D-Projektion eines 3D-Punktes (x, y, z)
+        function project(x, y, z, options = {}) {
+            // Mathematisch exakte Verkürzung: Winkel 45°, q = 0.5
+            // Die tatsächliche gezeichnete Länge der Kante ist exakt y * 0.5
+            const alphaRad = 45 * Math.PI / 180;
+            const q = 0.5;
+            
+            const px = x + y * q * Math.cos(alphaRad);
+            const py = z + y * q * Math.sin(alphaRad);
+            
+            // Konvertieren in Pixel-Koordinaten bezogen auf den bereitgestellten Ursprung
+            const originX = options.originX;
+            const originY = options.originY;
+            
+            return {
+                x: originX + px * CM_TO_PX,
+                y: originY - py * CM_TO_PX
+            };
+        }
+
+        // Linie zeichnen
+        function drawLine(targetCtx, p1, p2, isDashed = false, color = '#000000', thickness = 2) {
+            targetCtx.beginPath();
+            targetCtx.moveTo(p1.x, p1.y);
+            targetCtx.lineTo(p2.x, p2.y);
+            targetCtx.lineWidth = thickness;
+            targetCtx.strokeStyle = color;
+            
+            if (isDashed) {
+                targetCtx.setLineDash([5, 4]);
+            } else {
+                targetCtx.setLineDash([]);
+            }
+            targetCtx.stroke();
+            targetCtx.setLineDash([]); // Reset
+        }
+
+        // Berechnet den idealen Ursprungspunkt, damit der Körper zentriert im Gitter sitzt
+        function calculateIdealOrigin(width, height, a, b, c) {
+            const corners = [
+                {x: 0, y: 0, z: 0},
+                {x: a, y: 0, z: 0},
+                {x: a, y: 0, z: c},
+                {x: 0, y: 0, z: c},
+                {x: 0, y: b, z: 0},
+                {x: a, y: b, z: 0},
+                {x: a, y: b, z: c},
+                {x: 0, y: b, z: c}
             ];
 
-            // Vorderseite
-            line(p[0].x, p[0].y, p[1].x, p[1].y);
-            line(p[1].x, p[1].y, p[2].x, p[2].y);
-            line(p[2].x, p[2].y, p[3].x, p[3].y);
-            line(p[3].x, p[3].y, p[0].x, p[0].y);
+            let minX = Infinity, maxX = -Infinity;
+            let minY = Infinity, maxY = -Infinity;
 
-            // Rückseite
-            line(p[4].x, p[4].y, p[5].x, p[5].y, true);
-            line(p[5].x, p[5].y, p[6].x, p[6].y);
-            line(p[6].x, p[6].y, p[7].x, p[7].y);
-            line(p[7].x, p[7].y, p[4].x, p[4].y, true);
+            corners.forEach(corner => {
+                const proj = project(corner.x, corner.y, corner.z, {
+                    originX: 0,
+                    originY: 0
+                });
+                if (proj.x < minX) minX = proj.x;
+                if (proj.x > maxX) maxX = proj.x;
+                if (proj.y < minY) minY = proj.y;
+                if (proj.y > maxY) maxY = proj.y;
+            });
 
-            // Verbindungen
-            line(p[0].x, p[0].y, p[4].x, p[4].y, true);
-            line(p[1].x, p[1].y, p[5].x, p[5].y);
-            line(p[2].x, p[2].y, p[6].x, p[6].y);
-            line(p[3].x, p[3].y, p[7].x, p[7].y);
+            const shapeWidth = maxX - minX;
+            const shapeHeight = maxY - minY;
 
-            // Beschriftung der Längen
-            ctx.font = "bold 14px sans-serif";
-            
-            // Helper Funktion für Text mit weißem Rand (Halo) für bessere Lesbarkeit
-            function drawLabel(text, x, y, align = "center", baseline = "middle") {
-                ctx.textAlign = align;
-                ctx.textBaseline = baseline;
-                ctx.lineJoin = "round";
-                ctx.lineWidth = 4;
-                ctx.strokeStyle = "white"; // Weißer Rand
-                ctx.strokeText(text, x, y);
-                ctx.fillStyle = "black";
-                ctx.fillText(text, x, y);
-            }
-            
-            // a (Breite - unten mittig)
-            drawLabel(`a=${formatNumber(w)}cm`, startX + (w*scale)/2, startY + 15, "center", "top");
-            
-            // b (Höhe - links mittig)
-            drawLabel(`b=${formatNumber(h)}cm`, startX - 15, startY - (h*scale)/2, "right", "middle");
-            
-            // c (Tiefe - an der schrägen Kante 1-5 / unten rechts)
-            const mx = (p[1].x + p[5].x)/2 * scale + startX;
-            const my = startY - (p[1].y + p[5].y)/2 * scale;
-            // Etwas nach unten rechts versetzt
-            drawLabel(`c=${formatNumber(d)}cm`, mx + 10, my + 5, "left", "top");
+            const centerX = width / 2;
+            const centerY = height / 2;
+
+            const logicalCenterX_px = minX + shapeWidth / 2;
+            const logicalCenterY_px = minY + shapeHeight / 2;
+
+            const idealX = centerX - logicalCenterX_px;
+            const idealY = centerY - logicalCenterY_px;
+
+            return { x: idealX, y: idealY };
         }
 
-        function printSheet(type) {
-            const taskContainer = document.getElementById('tasks-pages-container');
-            const solContainer = document.getElementById('solution-pages-container');
+        // Haupt-Zeichenroutine
+        function renderAll() {
+            if (!currentGrade || currentGrade === '8') return;
 
-            if (type === 'tasks') {
-                taskContainer.classList.remove('hidden');
-                solContainer.classList.add('hidden');
-            } else {
-                taskContainer.classList.add('hidden');
-                solContainer.classList.remove('hidden');
+            // 1. Bildschirm-Canvas zeichnen (Soll NIE die Lösung zeigen, sondern immer leer/Aufgabe sein)
+            drawShapeOnCanvas(canvas, ctx, currentA, currentB, currentC, false, 'task');
+            
+            // 2. Druck-Canvas zeichnen (Entweder komplett leer für Schüler oder mit Schrägbild als Musterlösung)
+            const printCanvas = document.getElementById('print-canvas');
+            const printCtx = printCanvas.getContext('2d');
+            drawShapeOnCanvas(printCanvas, printCtx, currentA, currentB, currentC, true, printMode);
+
+            // 3. Didaktische Beschreibungen anpassen
+            generateGuideTexts(currentA, currentB, currentC);
+        }
+
+        // Zeichnet einen geometrischen Körper auf den angegebenen Canvas
+        function drawShapeOnCanvas(targetCanvas, targetCtx, a, b, c, isForPrint = false, modeOfCanvas = 'solution') {
+            targetCtx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+            
+            // Hintergrund absolut weiß deckend färben
+            targetCtx.fillStyle = '#ffffff';
+            targetCtx.fillRect(0, 0, targetCanvas.width, targetCanvas.height);
+            
+            // Wenn dieser Canvas nur als leeres Aufgabenfeld für die Schüler dienen soll, brechen wir hier ab
+            if (modeOfCanvas === 'task') {
+                return;
             }
 
+            // Optimalen Ursprungspunkt ermitteln
+            const origin = calculateIdealOrigin(targetCanvas.width, targetCanvas.height, a, b, c);
+
+            // Projizierte Eckpunkte berechnen
+            const opt = { originX: origin.x, originY: origin.y };
+            
+            const p0 = project(0, 0, 0, opt); // vorne links unten (A)
+            const p1 = project(a, 0, 0, opt); // vorne rechts unten (B)
+            const p2 = project(a, 0, c, opt); // vorne rechts oben (C)
+            const p3 = project(0, 0, c, opt); // vorne links oben (D)
+            
+            const p4 = project(0, b, 0, opt); // hinten links unten (E) - VERDECKT
+            const p5 = project(a, b, 0, opt); // hinten rechts unten (F)
+            const p6 = project(a, b, c, opt); // hinten rechts oben (G)
+            const p7 = project(0, b, c, opt); // hinten links oben (H)
+
+            // Kanten zeichnen
+            // 1. VERDECKTE KANTEN (Dünner gezeichnet, gestrichelt)
+            drawLine(targetCtx, p0, p4, true, '#000000', isForPrint ? 1.0 : 1.5);
+            drawLine(targetCtx, p4, p5, true, '#000000', isForPrint ? 1.0 : 1.5);
+            drawLine(targetCtx, p4, p7, true, '#000000', isForPrint ? 1.0 : 1.5);
+
+            // 2. SICHTBARE KANTEN (Dicker gezeichnet, durchgezogen)
+            // Vorderseite
+            drawLine(targetCtx, p0, p1, false, '#000000', 2.5);
+            drawLine(targetCtx, p1, p2, false, '#000000', 2.5);
+            drawLine(targetCtx, p2, p3, false, '#000000', 2.5);
+            drawLine(targetCtx, p3, p0, false, '#000000', 2.5);
+
+            // Rückseite (sichtbarer Teil)
+            drawLine(targetCtx, p5, p6, false, '#000000', 2.5);
+            drawLine(targetCtx, p6, p7, false, '#000000', 2.5);
+
+            // Verbindungsstücke (Tiefenlinien)
+            drawLine(targetCtx, p1, p5, false, '#000000', 2.5);
+            drawLine(targetCtx, p2, p6, false, '#000000', 2.5);
+            drawLine(targetCtx, p3, p7, false, '#000000', 2.5);
+        }
+
+        // Didaktische Hilfetexte & Berechnungen generieren
+        function generateGuideTexts(a, b, c) {
+            const isCube = (currentShape === 'wuerfel');
+            const calculatedDepth = (b * Q).toLocaleString('de-DE', {maximumFractionDigits: 1});
+            
+            const mSpan = '<span class="font-mono bg-slate-200/50 px-1 rounded text-blue-950 font-bold">';
+            const cSpan = '</span>';
+
+            let guideHTML = '';
+            
+            if (isCube) {
+                guideHTML += `
+                    <div class="instruction-step"><strong>1. Vorderfläche:</strong> Zeichne ein Quadrat mit der Kantenlänge ${mSpan}a = ${a}${cSpan} cm.</div>
+                    <div class="instruction-step"><strong>2. Tiefenlinien:</strong> Zeichne von jeder Ecke eine Linie im ${mSpan}45°${cSpan}-Winkel nach hinten rechts. Die Länge wird halbiert: ${mSpan}${b} × 0,5 = ${calculatedDepth}${cSpan} cm.</div>
+                    <div class="instruction-step"><strong>3. Fertigstellung:</strong> Verbinde die hinteren Ecken. Zeichne die drei unsichtbaren Kanten im Inneren gestrichelt.</div>
+                `;
+            } else {
+                guideHTML += `
+                    <div class="instruction-step"><strong>1. Vorderfläche:</strong> Zeichne ein Rechteck mit der Breite ${mSpan}a = ${a}${cSpan} cm und Höhe ${mSpan}c = ${c}${cSpan} cm.</div>
+                    <div class="instruction-step"><strong>2. Tiefenlinien:</strong> Zeichne von jeder Ecke eine Linie im ${mSpan}45°${cSpan}-Winkel nach hinten rechts. Die Länge wird halbiert: ${mSpan}${b} × 0,5 = ${calculatedDepth}${cSpan} cm.</div>
+                    <div class="instruction-step"><strong>3. Fertigstellung:</strong> Verbinde die hinteren Ecken. Zeichne die drei unsichtbaren Kanten im Inneren gestrichelt.</div>
+                `;
+            }
+
+            // Auf dem Bildschirm rendern (ohne komplizierte Regex)
+            document.getElementById('live-guide').innerHTML = guideHTML;
+
+            // Druck-Metadaten aktualisieren (Aufgabenstellung extrem gekürzt)
+            const bodyName = isCube ? "Würfels" : "Quaders";
+            document.getElementById('print-task-header').innerText = `Aufgabe: Zeichne das Schrägbild des ${bodyName} mit den folgenden Maßen:`;
+
+            const formatString = isCube 
+                ? `Kantenlänge a = ${a} cm`
+                : `Breite a = ${a} cm, Tiefe b = ${b} cm, Höhe c = ${c} cm`;
+
+            document.getElementById('print-task-details').innerHTML = formatString;
+        }
+
+        // Steuert den PDF-Druckmodus (Aufgabe oder Lösung) und startet den Druck
+        function printSheet(mode) {
+            printMode = mode;
+            
+            // Titelzeile im PDF anpassen
+            const printTitleHeader = document.getElementById('print-title-header');
+            if (mode === 'task') {
+                printTitleHeader.innerText = "AUFGABENBLATT: Schrägbild zeichnen";
+            } else {
+                printTitleHeader.innerText = "LÖSUNGSBLATT: Schrägbild zeichnen";
+            }
+
+            renderAll(); // Druck-Canvas neu zeichnen
+
+            // Kurz warten, bis der Canvas gerendert wurde, dann Druckdialog aufrufen
             setTimeout(() => {
                 window.print();
-            }, 500);
+            }, 150);
         }
 
-        init();
+        // Standardmäßig das Start-Modal öffnen
+        window.onload = function() {
+            showGradeModal();
+        }
     </script>
 </body>
 </html>
-
